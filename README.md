@@ -15,6 +15,7 @@ A responsive, frontend-only shoe and sandal buckle catalogue. It needs no server
 - `index.html` — storefront structure and dialogs
 - `styles.css` — responsive storefront, gallery, and admin styling
 - `app.js` — IndexedDB, sample data, rendering, inquiry links, and catalog management
+- `assets/hero-sandal.jpg` — optional homepage hero photo. Save the supplied sandal photo here with this exact name to replace the decorative buckle illustration.
 
 Google Fonts are loaded from Google Fonts when online; system font fallbacks keep the site usable offline.
 
