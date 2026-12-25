@@ -127,10 +127,24 @@ function compressImage(file, maxDim = 800, quality = 0.78) {
   });
 }
 
+function normalizeText(value) {
+  return String(value ?? '')
+    .toLowerCase()
+    .replace(/[^a-z0-9\s]+/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
 function fuzzyMatch(word, target) {
+  if (!word) return true;
   if (target.includes(word)) return true;
+  const compactTarget = target.replace(/\s+/g, '');
+  const compactWord = word.replace(/\s+/g, '');
+  if (compactWord.length >= 3 && compactTarget.includes(compactWord)) return true;
   if (word.length < 4) return false;
   return target.split(/\s+/).some(t => {
+    if (!t) return false;
+    if (t.startsWith(word) || word.startsWith(t)) return true;
     if (Math.abs(t.length - word.length) > 2) return false;
     let m = Array.from({ length: word.length + 1 }, (_, i) => [i]);
     for (let j = 1; j <= t.length; j++) m[0][j] = j;
@@ -149,37 +163,65 @@ function validSocial(url) { return /^https?:\/\//i.test(url || '') ? url : '#'; 
 
 function updateLinks() {
   const link = waUrl('Hello, I am interested in your shoe and sandal buckles.');
-  ['contactWhatsApp', 'footerWhatsApp', 'floatingWhatsApp'].forEach(id => $('#' + id).href = link);
-  $('#youtubeLink').href = validSocial(state.youtubeUrl);
-  $('#instagramLink').href = validSocial(state.instagramUrl);
+  ['contactWhatsApp', 'footerWhatsApp', 'floatingWhatsApp'].forEach(id => {
+    const el = $('#' + id);
+    if (el) el.href = link;
+  });
+  const yt = $('#youtubeLink');
+  const ig = $('#instagramLink');
+  if (yt) yt.href = validSocial(state.youtubeUrl);
+  if (ig) ig.href = validSocial(state.instagramUrl);
+}
+
+function getFilteredProducts() {
+  const terms = query ? query.split(/\s+/).filter(Boolean) : [];
+  return state.products.filter(p => {
+    const catName = state.categories.find(c => c.id === p.categoryId)?.name || '';
+    const matchesCategory = terms.length > 0 || selectedCategory === 'all' || p.categoryId === selectedCategory;
+    if (!terms.length) return matchesCategory;
+    if (selectedCategory !== 'all' && p.categoryId !== selectedCategory && terms.every(w => !fuzzyMatch(w, normalizeText(`${p.name} ${p.code} ${p.description} ${catName}`)))) {
+      return false;
+    }
+    const text = normalizeText(`${p.name} ${p.code} ${p.description} ${catName}`);
+    return terms.every(w => {
+      const expanded = [w, ...(SYNONYMS[w] || [])].map(normalizeText);
+      return expanded.some(term => fuzzyMatch(term, text));
+    });
+  });
 }
 
 function render() {
   updateLinks();
   const cats = [{ id: 'all', name: 'All designs' }, ...state.categories];
-  $('#categoryNav').innerHTML = cats.map(c =>
-    `<button class="category-chip ${selectedCategory === c.id ? 'active' : ''}" data-category="${esc(c.id)}"><span>${esc(c.name)}</span><small>${c.id === 'all' ? state.products.length : state.products.filter(p => p.categoryId === c.id).length} DESIGNS</small></button>`
-  ).join('');
+  const nav = $('#categoryNav');
+  if (nav) {
+    nav.innerHTML = cats.map(c =>
+      `<button class="category-chip ${selectedCategory === c.id ? 'active' : ''}" data-category="${esc(c.id)}"><span>${esc(c.name)}</span><small>${c.id === 'all' ? state.products.length : state.products.filter(p => p.categoryId === c.id).length} DESIGNS</small></button>`
+    ).join('');
+  }
 
-  const list = state.products.filter(p => {
-    const catName = state.categories.find(c => c.id === p.categoryId)?.name || '';
-    const matchesCategory = selectedCategory === 'all' || p.categoryId === selectedCategory;
-    if (!query) return matchesCategory;
-    const text = `${p.name} ${p.code} ${p.description} ${catName}`.toLowerCase();
-    return query.split(/\s+/).every(w => [w, ...(SYNONYMS[w] || [])].some(term => fuzzyMatch(term, text)));
-  });
+  const list = getFilteredProducts();
+  const grid = $('#productGrid');
+  if (grid) {
+    grid.innerHTML = list.map(p =>
+      `<article class="product-card"><button class="product-image" data-zoom="${esc(p.id)}" aria-label="Zoom image of ${esc(p.name)}"><img src="${esc(p.image)}" alt="${esc(p.name)}" loading="lazy"></button><div class="product-info"><div class="product-meta"><h3>${esc(p.name)}</h3><span class="model-code">${esc(p.code)}</span></div><p>${esc(p.description)}</p><a class="inquire" href="${esc(waUrl(`Hello, I am interested in the ${p.name} (${p.code}).`))}" target="_blank" rel="noopener">INQUIRE ON WHATSAPP <span>↗</span></a></div></article>`
+    ).join('');
+  }
 
-  $('#productGrid').innerHTML = list.map(p =>
-    `<article class="product-card"><button class="product-image" data-zoom="${esc(p.id)}" aria-label="Zoom image of ${esc(p.name)}"><img src="${esc(p.image)}" alt="${esc(p.name)}" loading="lazy"></button><div class="product-info"><div class="product-meta"><h3>${esc(p.name)}</h3><span class="model-code">${esc(p.code)}</span></div><p>${esc(p.description)}</p><a class="inquire" href="${esc(waUrl(`Hello, I am interested in the ${p.name} (${p.code}).`))}" target="_blank" rel="noopener">INQUIRE ON WHATSAPP <span>↗</span></a></div></article>`
-  ).join('');
-
-  $('#resultsCount').textContent = `${list.length} ${list.length === 1 ? 'DESIGN' : 'DESIGNS'}`;
-  $('#activeLabel').textContent = (cats.find(c => c.id === selectedCategory)?.name || 'All designs').toUpperCase();
-  $('#emptyState').hidden = list.length !== 0;
+  const countEl = $('#resultsCount');
+  const labelEl = $('#activeLabel');
+  const emptyEl = $('#emptyState');
+  if (countEl) countEl.textContent = `${list.length} ${list.length === 1 ? 'DESIGN' : 'DESIGNS'}`;
+  if (labelEl) {
+    const catLabel = (cats.find(c => c.id === selectedCategory)?.name || 'All designs').toUpperCase();
+    labelEl.textContent = query ? `${catLabel} · "${query.toUpperCase()}"` : catLabel;
+  }
+  if (emptyEl) emptyEl.hidden = list.length !== 0;
 }
 
 function showToast(msg) {
   const t = $('#toast');
+  if (!t) return;
   t.textContent = msg;
   t.classList.add('show');
   clearTimeout(toastTimer);
@@ -360,40 +402,55 @@ async function importJson(e) {
   }
 }
 
-$('#categoryNav').onclick = e => { const b = e.target.closest('[data-category]'); if (b) { selectedCategory = b.dataset.category; render(); } };
+$('#categoryNav')?.addEventListener('click', e => {
+  const b = e.target.closest('[data-category]');
+  if (b) {
+    selectedCategory = b.dataset.category;
+    render();
+  }
+});
 
-const searchEl = $('#searchInput');
-if (searchEl) {
-  const handleSearch = e => {
-    query = e.target.value.toLowerCase().trim();
+function bindSearchInput() {
+  const el = $('#searchInput');
+  if (!el || el.dataset.bound === '1') return;
+  el.dataset.bound = '1';
+  const applySearch = e => {
+    query = normalizeText(e.target.value);
     render();
   };
-  searchEl.addEventListener('input', handleSearch);
-  searchEl.addEventListener('search', handleSearch);
-  searchEl.addEventListener('keydown', e => {
+  el.addEventListener('input', applySearch);
+  el.addEventListener('keyup', applySearch);
+  el.addEventListener('change', applySearch);
+  el.addEventListener('search', applySearch);
+  el.addEventListener('keydown', e => {
     if (e.key === 'Enter') {
       e.preventDefault();
+      applySearch(e);
       $('#productGrid')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
     }
   });
 }
 
-$('#productGrid').onclick = e => {
+bindSearchInput();
+
+$('#productGrid')?.addEventListener('click', e => {
   const b = e.target.closest('[data-zoom]');
   if (!b) return;
   const p = state.products.find(x => x.id === b.dataset.zoom);
+  if (!p) return;
   $('#lightboxImage').src = p.image;
   $('#lightboxImage').alt = p.name;
   $('#lightboxCaption').textContent = `${p.name} · ${p.code}`;
   $('#lightbox').hidden = false;
-};
-$('#lightboxClose').onclick = () => $('#lightbox').hidden = true;
-$('#lightbox').onclick = e => { if (e.target === $('#lightbox')) $('#lightbox').hidden = true; };
-$('#adminOpen').onclick = openModal;
-$('#adminClose').onclick = closeModal;
-$('#adminModal').onclick = e => { if (e.target === $('#adminModal')) closeModal(); };
+});
+$('#lightboxClose')?.addEventListener('click', () => { $('#lightbox').hidden = true; });
+$('#lightbox')?.addEventListener('click', e => { if (e.target === $('#lightbox')) $('#lightbox').hidden = true; });
+$('#adminOpen')?.addEventListener('click', openModal);
+$('#adminClose')?.addEventListener('click', closeModal);
+$('#adminModal')?.addEventListener('click', e => { if (e.target === $('#adminModal')) closeModal(); });
 document.addEventListener('keydown', e => { if (e.key === 'Escape') { $('#lightbox').hidden = true; closeModal(); } });
-$('#year').textContent = new Date().getFullYear();
+const yearEl = $('#year');
+if (yearEl) yearEl.textContent = new Date().getFullYear();
 
 (async () => {
   try {
@@ -403,5 +460,6 @@ $('#year').textContent = new Date().getFullYear();
     state = clone(DEFAULT_DATA);
     showToast('Cloud sync offline. Check Firebase config.');
   }
+  bindSearchInput();
   render();
 })();
