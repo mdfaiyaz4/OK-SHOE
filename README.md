@@ -6,7 +6,6 @@ A responsive, frontend-only shoe and sandal buckle catalogue. It needs no server
 
 - Catalog content, settings, and uploaded image data are stored locally in the browser with IndexedDB. A localStorage fallback is used if IndexedDB is unavailable.
 - Four sample categories and six preview designs are included so the storefront is populated on first visit.
-- Click **Admin** and use the initial PIN **1234**. Change the PIN in **Contact & Access Settings**.
 - Set your WhatsApp number with country code and digits only (for example, `919876543210`), and add your YouTube and Instagram profile URLs in the settings. Until set, links open WhatsApp without a recipient number or the social links remain inactive.
 - Export and import catalog JSON from the admin area to back up or transfer the catalog. Keep the exported file somewhere safe. Uploaded images are included in the JSON export as data URLs.
 
